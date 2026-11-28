@@ -1,56 +1,86 @@
-name: Build Android APK - Nothing Phone 2a
+name: Android CI
 
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - 'BackgroundUsageController.zip'
-      - '.github/workflows/android.yml'
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Unit tests and debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+
     steps:
-      - name: Checkout repository
+      - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: ''
 
-      - name: Install Android SDK 37
+      - name: Install Android SDK packages
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+          set -o pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager \
+            "platforms;android-37" \
+            "build-tools;36.0.0" \
+            "platform-tools"
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
+          gradle-version: "9.6.0"
 
-      - name: Extract source
-        run: unzip -q BackgroundUsageController.zip -d buildsrc
-
-      - name: Test and build debug APK
-        working-directory: buildsrc/BackgroundUsageController
-        run: gradle --no-daemon --console=plain --stacktrace :app:testDebugUnitTest :app:assembleDebug
-
-      - name: Verify APK
+      - name: Run unit tests and build debug APK
+        shell: bash
         run: |
-          test -s buildsrc/BackgroundUsageController/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh buildsrc/BackgroundUsageController/app/build/outputs/apk/debug/app-debug.apk
+          set -o pipefail
+          gradle --no-daemon --console=plain --stacktrace \
+            :app:testDebugUnitTest \
+            :app:assembleDebug 2>&1 | tee build.log
 
-      - name: Upload APK
+      - name: Print build errors
+        if: failure()
+        shell: bash
+        run: |
+          echo "---- Build errors ----"
+          grep -E "^e: |error:|FAILED|What went wrong" -A3 build.log | head -n 100 || true
+
+      - name: Upload debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: BackgroundUsageController-debug-apk
-          path: buildsrc/BackgroundUsageController/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+
+      - name: Upload build and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            build.log
+          if-no-files-found: ignore
+          retention-days: 14
