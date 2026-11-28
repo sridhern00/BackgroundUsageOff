@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'BackgroundUsageOff-Source-Fixed.zip'
+      - 'BackgroundUsageController.zip'
       - '.github/workflows/android.yml'
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
 
       - name: Extract source
         run: |
-          unzip -q BackgroundUsageOff-Source-Fixed.zip -d buildsrc
+          unzip -q BackgroundUsageController.zip -d buildsrc
 
       - name: Build APK
         run: |
