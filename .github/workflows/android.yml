@@ -2,9 +2,6 @@ name: Android CI
 
 on:
   push:
-    branches:
-      - main
-      - master
   pull_request:
   workflow_dispatch:
 
@@ -31,19 +28,27 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # v4 avoids the deprecated SDK "tools" package requested by v3.
-      - name: Set up Android SDK
+      - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v4
         with:
           packages: ""
 
-      - name: Install required Android SDK packages
+      # Android 17 / API 37 is currently distributed as the preview-channel
+      # SDK package platforms;android-37.0, not platforms;android-37.
+      - name: Install Android 17 SDK and Build Tools
         shell: bash
         run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+
+          echo "Checking Android 17 SDK packages available on channels 0-3..."
+          sdkmanager --list --channel=3 | grep -E 'platforms;android-37\.0|build-tools;37\.0\.0' || true
+
           sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
             "platform-tools" \
-            "platforms;android-37" \
-            "build-tools;36.0.0"
+            --channel=3
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
