@@ -30,7 +30,7 @@ jobs:
 
       - name: Build APK
         run: |
-          unzip -q BackgroundUsageOff-Source.zip -d buildsrc
+          unzip -q BackgroundUsageOff-Source-Fixed.zip -d buildsrc
           cd buildsrc
           gradle assembleDebug
 
