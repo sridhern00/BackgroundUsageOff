@@ -42,7 +42,7 @@ jobs:
         run: |
           unzip -q BackgroundUsageOff-Source-Fixed.zip -d buildsrc
 
-      - name: Configure Java and Kotlin JVM targets
+      - name: Fix Java Kotlin compatibility
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -64,6 +64,28 @@ jobs:
               )
 
           p.write_text(s)
+
+      - name: Fix Kotlin source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path(
+              "buildsrc/app/src/main/java/com/example/backgroundusageoff/MainActivity.kt"
+          )
+
+          s = p.read_text()
+          s = s.replace(
+              "            singleLine = true",
+              "            setSingleLine(true)"
+          )
+
+          p.write_text(s)
+
+          if "singleLine = true" in s:
+              raise SystemExit("Kotlin source correction failed")
+
+          print("Kotlin source correction successful")
           PY
 
       - name: Build APK
