@@ -2,6 +2,9 @@ name: Android CI
 
 on:
   push:
+    branches:
+      - main
+      - master
   pull_request:
   workflow_dispatch:
 
@@ -22,28 +25,38 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      # The repository currently stores the Android project inside this ZIP.
+      # Extract it so Gradle can find BackgroundUsageController/settings.gradle.kts.
+      - name: Extract Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f BackgroundUsageController.zip
+          unzip -q BackgroundUsageController.zip -d .
+          test -f BackgroundUsageController/settings.gradle.kts
+          test -f BackgroundUsageController/app/build.gradle.kts
+          echo "Android Gradle project found:"
+          ls -la BackgroundUsageController
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK command-line tools
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: ""
 
-      # Android 17 / API 37 is currently distributed as the preview-channel
-      # SDK package platforms;android-37.0, not platforms;android-37.
-      - name: Install Android 17 SDK and Build Tools
+      # Keep the SDK platform aligned with compileSdk = 37 in app/build.gradle.kts.
+      # If this package is not available in the selected SDK channel, the step
+      # fails explicitly rather than silently compiling against a lower API.
+      - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-
-          echo "Checking Android 17 SDK packages available on channels 0-3..."
-          sdkmanager --list --channel=3 | grep -E 'platforms;android-37\.0|build-tools;37\.0\.0' || true
-
           sdkmanager --install \
             "platforms;android-37.0" \
             "build-tools;37.0.0" \
@@ -60,22 +73,26 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon --console=plain --stacktrace \
+            -p BackgroundUsageController \
             :app:testDebugUnitTest \
-            :app:assembleDebug 2>&1 | tee build.log
+            :app:assembleDebug 2>&1 | tee BackgroundUsageController/build.log
 
       - name: Print build errors
         if: failure()
         shell: bash
         run: |
           echo "---- Build errors ----"
-          grep -E "^e: |error:|FAILED|What went wrong" -A3 build.log | head -n 100 || true
+          if [ -f BackgroundUsageController/build.log ]; then
+            grep -E "^e: |error:|FAILED|What went wrong|Caused by:" \
+              -A4 BackgroundUsageController/build.log | head -n 120 || true
+          fi
 
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: BackgroundUsageController-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: BackgroundUsageController/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -85,8 +102,8 @@ jobs:
         with:
           name: android-build-reports
           path: |
-            app/build/reports/
-            app/build/test-results/
-            build.log
+            BackgroundUsageController/app/build/reports/
+            BackgroundUsageController/app/build/test-results/
+            BackgroundUsageController/build.log
           if-no-files-found: ignore
           retention-days: 14
