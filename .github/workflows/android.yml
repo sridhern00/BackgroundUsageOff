@@ -42,6 +42,30 @@ jobs:
         run: |
           unzip -q BackgroundUsageOff-Source-Fixed.zip -d buildsrc
 
+      - name: Configure Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("buildsrc/app/build.gradle.kts")
+          s = p.read_text()
+
+          if "compileOptions {" not in s:
+              s = s.replace(
+                  "    defaultConfig {",
+                  """    compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+              defaultConfig {"""
+              )
+
+          p.write_text(s)
+          PY
+
       - name: Build APK
         run: |
           cd buildsrc
